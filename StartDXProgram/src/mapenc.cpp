@@ -7,6 +7,7 @@
 #include <sancur.h>
 #include <stdcur.h>
 #include <strcur.h>
+#include <strcurpp.h>
 #include <datacur.h>
 #include <UTF8_conv.h>
 
@@ -259,8 +260,9 @@ static FBDF_Play_note_btn_et GetNoteButton(uint block, uint ic) {
 	return ret;
 }
 
+/* color_forceは基本0、1~4にすると強制的にその色になる */
 static void GetNoteOne(
-	FBDF_map_t &map, const FBDF_map_enc_t &option, char ch, uint count
+	FBDF_map_t &map, const FBDF_map_enc_t &option, char ch, uint count, uint color_force = 0
 ) {
 	FBDF_note_t dest;
 	dest.motion = GetMotionAssign(ch);
@@ -291,6 +293,7 @@ static void GetNoteOne(
 		map.note.push_back(before_note);
 	}
 	dest.bpm = option.now_bpm;
+	if (IS_BETWEEN(1, color_force, 4)) { dest.btn = (FBDF_Play_note_btn_et)color_force; }
 	map.note.push_back(dest);
 }
 
@@ -320,43 +323,67 @@ static FBDF_mapenc_error_et GetNoteBlock(FBDF_map_t &map, char const *buf, FBDF_
 		}
 	}
 
-	bool flip_frag = false;
+	bool asterisk_frag = false;
+
+	/**
+	 * '*'を使うとき
+	 * BLOCK4限定
+	 * **-- -> 123|43
+	 * --** -> 12|432
+	 * **** -> 123|432
+	 * ---- -> 12|43 (理屈的にこうなる)
+	 * *--- -> 12|43 (悪用できるね★)
+	 * -*-- -> 123|43
+	 * --*- -> 12|43
+	 * ---* -> 12|432
+	 */
+	if (option.now_block == 4) {
+		if (buf[0] == '*' || buf[1] == '*' || buf[2] == '*' || buf[3] == '*') {
+			asterisk_frag = true;
+		}
+	}
+
 	for (size_t ic = 0; ic < option.now_block; ic++) {
-		if (buf[ic] != '.') {
-			if (buf[ic] == '*') {
-				int block_set = option.now_block;
-				flip_frag = true;
-				option.now_block = option.now_block * 3 / 2;
-				if (MOD_AVOID_ZERO(ic, 2, 1) == 1) {
-					GetNoteOne(map, option, buf[ic], (ic + 1) * 3 / 2 - 2);
-					GetNoteOne(map, option, buf[ic], (ic + 1) * 3 / 2 - 1);
-				}
-				else {
-					GetNoteOne(map, option, buf[ic], ic * 3 / 2);
-				}
-				option.now_block = block_set;
-			}
-			else {
-				if (flip_frag) {
+		if (asterisk_frag) {
+			if (buf[ic] != '.') {
+				if (buf[ic] == '*') {
 					int block_set = option.now_block;
 					option.now_block = option.now_block * 3 / 2;
-					if (MOD_AVOID_ZERO(ic, 2, 1) == 1) {
-						GetNoteOne(map, option, buf[ic], (ic + 1) * 3 / 2 - 2);
-					}
-					else {
-						// GetNoteOne(map, option, buf[ic], ic * 3 / 2 - 1);
-						GetNoteOne(map, option, buf[ic], ic * 3 / 2);
+					switch (ic) {
+					case 0:
+						GetNoteOne(map, option, buf[ic], 0);
+						break;
+					case 1:
+						GetNoteOne(map, option, buf[ic], 1);
+						GetNoteOne(map, option, buf[ic], 2);
+						break;
+					case 2:
+						GetNoteOne(map, option, buf[ic], 3);
+						break;
+					case 3:
+						GetNoteOne(map, option, buf[ic], 4);
+						GetNoteOne(map, option, buf[ic], 5);
+						break;
 					}
 					option.now_block = block_set;
-					flip_frag = false;
 				}
 				else {
-					GetNoteOne(map, option, buf[ic], ic);
+					if (ic == 2) {
+						GetNoteOne(map, option, buf[ic], ic, 4);
+					}
+					else if (ic == 3) {
+						GetNoteOne(map, option, buf[ic], ic, 3);
+					}
+					else {
+						GetNoteOne(map, option, buf[ic], ic);
+					}
 				}
 			}
 		}
 		else {
-			flip_frag = false;
+			if (buf[ic] != '.') {
+				GetNoteOne(map, option, buf[ic], ic);
+			}
 		}
 
 		if (map.note.isfull()) {
@@ -596,7 +623,7 @@ FBDF_mapenc_error_et FBDF_MapLoadOne(
 #if 1 /* 歌詞データ系 */
 
 static FBDF_mapenc_error_et GetLyricsBlock(
-	tvec<FBDF_lyrics_mat_et> &lyrics, char const *buf, FBDF_map_enc_t &option
+	tvec<FBDF_lyrics_mat_et> &lyrics, const std::string &buf, FBDF_map_enc_t &option
 ) {
 	if (lyrics.isfull()) { /* 歌詞数が2000に達していたらこれ以上読み込まない */
 		FBDF_LOG_ERROR("歌詞数が多すぎます!");
@@ -671,13 +698,13 @@ static FBDF_mapenc_error_et GetLyricsBlock(
 }
 
 static FBDF_mapenc_error_et GetLyricsLine(
-	tvec<FBDF_lyrics_mat_et> &lyrics, const char *buf, FBDF_map_enc_t &option
+	tvec<FBDF_lyrics_mat_et> &lyrics, const std::string &buf, FBDF_map_enc_t &option
 ) {
 	FBDF_mapenc_error_et err = FBDF_MAPENC_ERROR_NONE;
 	std::string strbuf = buf;
 
 	while (0 < strbuf.size()) {
-		err = GetLyricsBlock(lyrics, strbuf.c_str(), option);
+		err = GetLyricsBlock(lyrics, strbuf, option);
 		if (err != FBDF_MAPENC_ERROR_NONE) {
 			return err;
 		}
@@ -691,6 +718,7 @@ FBDF_mapenc_error_et FBDF_Mapenc_LyricsEnc(
 	tvec<FBDF_lyrics_mat_et> &lyrics, const char *folder_name
 ) {
 	char buf[256] = "";
+	std::string bufstr;
 	FILE *fp;
 	std::string file_path;
 	FBDF_mapenc_error_et err = FBDF_MAPENC_ERROR_NONE;
@@ -707,29 +735,28 @@ FBDF_mapenc_error_et FBDF_Mapenc_LyricsEnc(
 	if (fp == nullptr) { return FBDF_MAPENC_ERROR_FILE; }
 	
 	while (fgets(buf, 256, fp) != NULL) {
-		if (buf[0] == _T(';')) {
+		bufstr = buf;
+		{
+			size_t pos = bufstr.find("\n");
+			if (pos != std::string::npos) { bufstr.erase(pos, 1); }
+		}
+		if (bufstr[0] == _T(';')) {
 			; // nothing
 		}
-		else if (strands(buf, "BPM:")) {
-			strmods(buf, 4);
-			option.now_bpm = strsansD(buf, 256);
+		else if (strandspp(bufstr, "BPM:")) {
+			bufstr.erase(0, 4);
+			option.now_bpm = strsanDpp(bufstr, 6, 120);
 		}
-		else if (strands(buf, "OFFSET:")) {
-			strmods(buf, 7);
-			option.now_shuttime = strtol(buf, NULL, 10);
+		else if (strandspp(bufstr, "OFFSET:")) {
+			bufstr.erase(0, 7);
+			option.now_shuttime = strsanpp(bufstr, 0);
 		}
-		else if (strands(buf, "BLOCK:")) {
-			strmods(buf, 6);
-			option.now_block = strtol(buf, NULL, 10);
+		else if (strandspp(bufstr, "BLOCK:")) {
+			bufstr.erase(0, 6);
+			option.now_block = strsanpp(bufstr, 4);
 		}
 		else {
-			for (size_t i = 0; buf[i] != '\0'; i++) {
-				if (buf[i] == '\n') {
-					buf[i] = '\0';
-					break;
-				}
-			}
-			FBDF_mapenc_error_et err_buf = GetLyricsLine(lyrics, buf, option);
+			FBDF_mapenc_error_et err_buf = GetLyricsLine(lyrics, bufstr, option);
 			if (err_buf != FBDF_MAPENC_ERROR_NONE) { err = err_buf; } /* エラーあっても最後まで読み切る */
 		}
 	}
