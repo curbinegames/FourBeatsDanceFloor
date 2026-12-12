@@ -2,6 +2,7 @@
 #include <array>
 #include <vector>
 #include <queue>
+#include <cmath>
 
 #include <DxLib.h>
 #include <dirent.h>
@@ -164,6 +165,86 @@ typedef struct FBDF_play_noteeff_data_s {
 #endif /* struct */
 
 #if 1 /* class */
+
+/* 背景用のビジュアライザー表示クラス */
+class FBDF_play_visualizer_c {
+private:
+	static constexpr int BUFFER_SIZE = 1024;
+	static constexpr int VIEW_SIZE = 128;
+	std::array<float, BUFFER_SIZE> fft_buffer{};
+	int soft_handle = -1;
+
+	void DeleteBase(void) {
+		if (this->isValid() == true) { DeleteSoftSound(this->soft_handle); }
+		this->soft_handle = -1;
+	}
+
+	void LoadBase(const std::string &path) {
+		this->DeleteBase();
+		this->soft_handle = LoadSoftSound(path.c_str());
+	}
+
+public:
+	FBDF_play_visualizer_c(void) = default;
+
+	FBDF_play_visualizer_c(const std::string &path) {
+		this->LoadBase(path);
+	}
+
+	~FBDF_play_visualizer_c() {
+		this->DeleteBase();
+	}
+
+	FBDF_play_visualizer_c(const FBDF_play_visualizer_c &obj) = delete;
+	FBDF_play_visualizer_c &operator=(const FBDF_play_visualizer_c &obj) = delete;
+	FBDF_play_visualizer_c(FBDF_play_visualizer_c &&obj) noexcept = delete;
+	FBDF_play_visualizer_c &operator=(FBDF_play_visualizer_c &&obj) noexcept = delete;
+
+	void update(int sample_pos) {
+		if (this->isValid() == false) { return; }
+		GetFFTVibrationSoftSound(this->soft_handle, -1, sample_pos, 4096, this->fft_buffer.data(), this->fft_buffer.size());
+	}
+
+	void drawBase(size_t start_index, size_t end_index, double scale, DxColor_t color) const {
+		if (scale <= 0) { return; }
+		if (this->isValid() == false) { return; }
+		for (size_t i = start_index; i < end_index; i++) {
+			int drawLeft  = lins_scale(start_index,        0, end_index, WINDOW_SIZE_X, i                    );
+			int drawRight = lins_scale(start_index,        0, end_index, WINDOW_SIZE_X, i + 1                ) - 2;
+			int drawDown  = lins_scale(          0,        0,       720,           370, WINDOW_SIZE_Y        );
+			int drawUp    = lins_scale(          0, drawDown, 1 / scale,             0, this->GetViewValue(i));
+			DrawBox(drawLeft, drawUp, drawRight, drawDown, color, TRUE);
+		}
+	}
+
+	void draw(void) const {
+		if (this->isValid() == false) { return; }
+		int back_start  = lins_scale(0.0, 0, 1.0, this->VIEW_SIZE - 1, 0.05);
+		int back_end    = lins_scale(0.0, 0, 1.0, this->VIEW_SIZE - 1, 0.60);
+		int front_start = lins_scale(0.0, 0, 1.0, this->VIEW_SIZE - 1, 0.30);
+		int front_end   = lins_scale(0.0, 0, 1.0, this->VIEW_SIZE - 1, 0.85);
+		this->drawBase( back_start,  back_end,  5.0, GetColorFromHSV(210,  75,  50));
+		this->drawBase(front_start, front_end, 10.0, GetColorFromHSV(180, 100, 100));
+	}
+
+private:
+	float GetViewValue(size_t i) const {
+		static const double qwe = std::pow(this->BUFFER_SIZE, 1 / (double)this->VIEW_SIZE);
+		double index = std::pow(qwe, i) - 1;
+		if (index < 0) { index = 0; }
+		if (index >= this->BUFFER_SIZE - 1) { index = this->BUFFER_SIZE - 1; }
+		return lins_scale((int)index, this->fft_buffer[(int)index], (int)(index + 1), this->fft_buffer[(int)(index + 1)], index);
+	}
+
+public:
+	void reload(const std::string &path) {
+		this->LoadBase(path);
+	}
+
+	bool isValid(void) const {
+		return (this->soft_handle != -1);
+	}
+};
 
 class FBDF_judge_c {
 private:
@@ -1748,6 +1829,7 @@ typedef struct FBDF_play_class_set_s {
 	FBDF_play_notes_draw_c notes_draw_class;
 	FBDF_play_chain_draw_c chain_draw_class;
 	FBDF_play_noteeff_c noteeff_class;
+	FBDF_play_visualizer_c visualizer_class;
 } FBDF_play_class_set_t;
 
 #if 1 /* ノーツ判定系 */
@@ -2204,6 +2286,7 @@ static void FBDF_Play_AllUpdate(
 	play_class.dancer_class.Update(map.lyrics, map.Ntime);
 	play_class.score_bar_class.update_graph(map.Ntime);
 	play_class.noteeff_class.update();
+	play_class.visualizer_class.update(GetCurrentPositionSoundMem(music_hand));
 	cutin.update();
 }
 
@@ -2269,6 +2352,7 @@ static void FBDF_Play_AllDraw(
 	DrawExtendGraph(0, 0, WINDOW_SIZE_X, WINDOW_SIZE_Y, backPic.handle(), TRUE); /* 背景描画 */
 
 	/* ダンサー周り描画 */
+	play_class.visualizer_class.draw();
 	play_class.dancer_class.DrawDance(500, 300);
 	numPic.DrawNumRight(WINDOW_SIZE_X - 15, 15, 0.6, score.all_point);
 
@@ -2355,6 +2439,7 @@ view_num_t FBDF_PlayView(FBDF_result_data_t &result_data, const FBDF_play_choose
 	}
 
 	FBDF_Play_Loadmusic(musicData, nex_music.folder_name.c_str(), map.music_file_name.c_str());
+	play_class.visualizer_class.reload("music/" + std::string(nex_music.folder_name) + '/' + map.music_file_name);
 	PlaySoundMem(musicData.handle(), DX_PLAYTYPE_BACK);
 
 	/* 曲再生後にやるべき初期化 */
