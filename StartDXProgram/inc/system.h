@@ -4,12 +4,6 @@
 #include <sancur.h>
 #include <dxcur.h>
 
-/**
- * 初期の案では画像で表示する予定だった。思い出で残してる。
- * 画像処理の方はメンテしてないので動作未定義。
- */
-#define FBDF_DANCER_MAT_TYPE 1 /* 0:画像, 1:3D */
-
 #define FBDF_DANCER_UNIOW   1
 #define FBDF_DANCER_NEIDA   2
 #define FBDF_DANCER_TRIMBA  3

@@ -34,10 +34,6 @@ typedef struct FBDF_Play_motion_type_s {
 } FBDF_Play_motion_type_st;
 
 typedef struct FBDF_Play_motion_s {
-#if FBDF_DANCER_MAT_TYPE == 0 /* 画像 */
-	std::string image_path;
-	dxcur_divpic_c pic;
-#endif /* 画像 */
 	FBDF_Play_motion_len_st len;
 	FBDF_Play_motion_type_st type;
 	bool extra = false; /* ポーズ指定の時のみ呼ばれるかどうか */

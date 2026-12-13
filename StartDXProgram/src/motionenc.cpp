@@ -42,18 +42,6 @@ int FBDF_DancerMotionEnc(std::vector<FBDF_Play_motion_st> &motion, const char *f
 		else if (buf[0] == _T('\n')) {
 			; // nothing
 		}
-#if FBDF_DANCER_MAT_TYPE == 0 /* âÊëú */
-		else if (strands(buf, "IMAGE:")) {
-			strmods(buf, 6);
-			motion_buf.image_path = buf;
-			/* â¸çsè¡Çµ */
-			for (int ic = 0; ic < motion_buf.image_path.size(); ic++) {
-				if (motion_buf.image_path[ic] == '\n') {
-					motion_buf.image_path.pop_back();
-				}
-			}
-		}
-#endif /* âÊëú */
 		else if (strands(buf, "LEN:")) {
 			FBDF_Play_motion_len_st &insert_buf = motion_buf.len;
 			strmods(buf, 4);
@@ -154,32 +142,8 @@ int FBDF_DancerMotionEnc(std::vector<FBDF_Play_motion_st> &motion, const char *f
 			motion_buf.extra = true;
 		}
 		else if (strands(buf, "DATAIN")) {
-#if FBDF_DANCER_MAT_TYPE == 0 /* âÊëú */
-			/* âÊëúì«Ç›çûÇ› */
-			int pic_num = 1;
-			if (motion_buf.type_8) {
-				pic_num = 9;
-			}
-			else if (motion_buf.type_4) {
-				pic_num = 5;
-			}
-			else if (motion_buf.type_3) {
-				pic_num = 4;
-			}
-			else if (motion_buf.type_2) {
-				pic_num = 3;
-			}
-			else {
-				pic_num = 2;
-			}
-			motion_buf.pic = dxcur_divpic_c(motion_buf.image_path.c_str(), pic_num, pic_num, 1);
-#endif /* âÊëú */
 			/* ìoò^ */
 			motion.push_back(motion_buf);
-#if FBDF_DANCER_MAT_TYPE == 0 /* âÊëú */
-			motion_buf.image_path.clear();
-			motion_buf.pic.clear();
-#endif /* âÊëú */
 			motion_buf.next.clear();
 			motion_buf.len.n1 = false;
 			motion_buf.len.n2 = false;
