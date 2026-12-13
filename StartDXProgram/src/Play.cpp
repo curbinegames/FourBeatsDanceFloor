@@ -1680,7 +1680,8 @@ public:
 			}
 
 			/* ï`âÊècà íu */ {
-				int time_gap = map.note[in].time - map.Ntime;
+				const FBDF_scroll_data_t &scrool = map.scroll.nowData();
+				int time_gap = map.note[in].vtime - map.Ntime * scrool.speed - scrool.basetime;
 				DrawYpos = down - this->note_height -
 					(int)((time_gap - 16 + game_option.note_offset_draw) *
 					game_option.lane_speed) / 50;
@@ -2265,6 +2266,7 @@ static void FBDF_Play_AllUpdate(
 	/* éûä‘çXêV */
 	map.Ntime = GetNowCount() - map.Stime;
 	map.lyrics.stepNoTime(map.Ntime);
+	map.scroll.stepNoTime(map.Ntime);
 
 	FBDF_Play_CheckStop(play_class, score, map, cutin);
 	pkey.update(map, game_option.auto_en);

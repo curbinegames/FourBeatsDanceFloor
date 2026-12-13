@@ -63,6 +63,7 @@ typedef enum FBDF_lyrics_mat_e {
 
 typedef struct FBDF_note_s {
 	DxTime_t time = 0; /* 押すタイミング 0: none, [ms] */
+	DxTime_t vtime = 0; /* 見かけ上の位置 [ms] */
 	uint pos = 0; /* %4 */
 	FBDF_Play_note_btn_et btn = FBDF_PLAY_NOTE_BTN_NONE;
 	uint len = 99;
@@ -71,9 +72,15 @@ typedef struct FBDF_note_s {
 	FBDF_note_motion_assign_et motion = FBDF_NOTE_MOTION_ASSIGN_NONE;
 } FBDF_note_t;
 
+typedef struct FBDF_scroll_data_s {
+	double basetime = 0; /* 始点となる時間 */
+	double speed = 1; /* 速度 */
+} FBDF_scroll_data_t;
+
 typedef struct FBDF_map_s {
 	cvec<FBDF_note_t> note{2000};
 	tvec<FBDF_lyrics_mat_et> lyrics{2000};
+	tvec<FBDF_scroll_data_t> scroll{500};
 	std::string music_name;
 	std::string artist_name;
 	std::string map_file_name    = "map.txt";

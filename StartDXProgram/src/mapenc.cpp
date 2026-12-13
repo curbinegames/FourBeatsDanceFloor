@@ -72,7 +72,7 @@ typedef struct FBDF_map_enc_s {
 	double now_shuttime = 0;
 	uint   measure      = 4; // tja nps 専用
 	uint   measure_u    = 4; // tja nps 専用
-	double scrool       = 1; // nps 専用
+	double scroll       = 1; // nps 専用
 } FBDF_map_enc_t;
 
 #if 1 /* ノーツデータ系 */
@@ -282,7 +282,7 @@ static void GetNoteOne(
 	}
 	dest.time = (
 		60000 * 4 * count /
-		(option.now_bpm * option.scrool * option.measure_u * option.now_block) +
+		(option.now_bpm * option.scroll * option.measure_u * option.now_block) +
 		game_option.note_offset_timing + option.now_shuttime
 		);
 	dest.mtime = 750;
@@ -293,6 +293,10 @@ static void GetNoteOne(
 		map.note.push_back(before_note);
 	}
 	dest.bpm = option.now_bpm;
+	{
+		auto it = map.scroll.searchData(dest.time);
+		dest.vtime = dest.time * it.speed + it.basetime;
+	}
 	if (IS_BETWEEN(1, color_force, 4)) { dest.btn = (FBDF_Play_note_btn_et)color_force; }
 	map.note.push_back(dest);
 }
@@ -398,7 +402,7 @@ static FBDF_mapenc_error_et GetNoteBlock(FBDF_map_t &map, char const *buf, FBDF_
 	else {
 		option.now_shutpos += option.now_block;
 	}
-	option.now_shuttime += 60000 * 4 / (double)(option.now_bpm * option.scrool * option.measure_u);
+	option.now_shuttime += 60000 * 4 / (double)(option.now_bpm * option.scroll * option.measure_u);
 	map.blockNo++;
 	return FBDF_MAPENC_ERROR_NONE;
 }
@@ -508,11 +512,49 @@ static FBDF_mapenc_error_et FBDF_MapLoadOneCap(FBDF_map_t &map, FBDF_map_enc_t &
 		return FBDF_MAPENC_ERROR_FILE;
 	}
 
+	map.scroll.push_back(0, { 0, 1 });
+
 	while (fgets(buf, 256, fp) != NULL) {
 		if (FBDF_Mapenc_GetsCmdGeneral(map, option, buf)) { continue; }
 		if (strands(buf, "BLOCK:")) {
 			strmods(buf, 6);
 			option.now_block = strtol(buf, NULL, 10);
+		}
+		else if (strands(buf, "HS:")) {
+			/* HS:<block位置>/<速度> */
+			int temp = 0;
+			int time_buf = 0;
+			FBDF_scroll_data_t data_buf;
+			strmods(buf, 3);
+			time_buf = option.now_shuttime +
+				60000 * strsans2(buf) / option.now_bpm / option.now_block;
+			strnex_2(buf, 256);
+			data_buf.speed = strsans2(buf);
+			temp = time_buf * map.scroll.lastData().speed + map.scroll.lastData().basetime;
+			data_buf.basetime = temp - data_buf.speed * time_buf;
+			map.scroll.push_back(time_buf, data_buf);
+		}
+		else if (strands(buf, "STOP:")) {
+			/* STOP:<block位置>/<長さ[block数]> */
+			int temp = 0;
+			int time_buf = 0;
+			int time_buf2 = 0;
+			FBDF_scroll_data_t data_buf;
+			FBDF_scroll_data_t data_buf2;
+
+			strmods(buf, 5);
+			time_buf = option.now_shuttime +
+				60000 * strsans2(buf) / option.now_bpm / option.now_block;
+			data_buf.speed = 0;
+			temp = time_buf * map.scroll.lastData().speed + map.scroll.lastData().basetime;
+			data_buf.basetime = temp - data_buf.speed * time_buf;
+
+			strnex_2(buf, 256);
+			time_buf2 = time_buf + 60000 * strsans2(buf) / option.now_bpm / option.now_block;
+			data_buf2.speed = map.scroll.lastData().speed;
+			data_buf2.basetime = map.scroll.lastData().basetime - 60000 * strsans2(buf) / option.now_bpm / option.now_block;
+			map.scroll.push_back(time_buf , data_buf );
+			map.scroll.push_back(time_buf2, data_buf2);
 		}
 		else {
 			for (size_t i = 0; buf[i] != '\0'; i++) {
@@ -680,7 +722,7 @@ static FBDF_mapenc_error_et GetLyricsBlock(
 			}
 			time_buf = (
 				60000 * 4 * ic /
-				(option.now_bpm * option.scrool * option.measure_u * option.now_block) +
+				(option.now_bpm * option.scroll * option.measure_u * option.now_block) +
 				game_option.note_offset_timing + option.now_shuttime
 			);
 
@@ -693,7 +735,7 @@ static FBDF_mapenc_error_et GetLyricsBlock(
 		}
 	}
 	option.now_shutpos += option.now_block;
-	option.now_shuttime += 60000 * 4 / (double)(option.now_bpm * option.scrool * option.measure_u);
+	option.now_shuttime += 60000 * 4 / (double)(option.now_bpm * option.scroll * option.measure_u);
 	return FBDF_MAPENC_ERROR_NONE;
 }
 
