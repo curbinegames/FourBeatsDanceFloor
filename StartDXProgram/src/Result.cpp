@@ -313,11 +313,9 @@ static bool FBDF_Result_SaveMusicScore(const FBDF_result_data_t &data) {
 	else {
 		this_time_score.acc = data.acc;
 	}
-	if (game_option.play_style <= FBDF_PLAYSTYLE_BLANC_PLUS) {
-		this_time_score.clear_type = FBDF_Result_JudgeClearType(data);
-	}
-	else {
-		this_time_score.blanc_clear_type = FBDF_Result_JudgeClearType(data);
+	this_time_score.clear_type = FBDF_Result_JudgeClearType(data);
+	if (game_option.play_style == FBDF_PLAYSTYLE_BLANC_PLUS) {
+		this_time_score.blanc_clear_type = this_time_score.clear_type;
 	}
 	return FBDF_Save_UpdateScoreOneDif(this_time_score, data.folder_name.c_str(), data.dif_type);
 }

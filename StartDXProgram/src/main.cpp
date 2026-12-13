@@ -93,6 +93,14 @@ static void update_all_save(void) {
 	update_save(_T("流桜"));
 }
 
+static void FBDF_SetWindowMode(void) {
+	HWND hwnd = GetMainWindowHandle();
+	LONG style = GetWindowLong(hwnd, GWL_STYLE);
+	style |= WS_MAXIMIZEBOX; // 最大化を許可
+	style |= WS_SIZEBOX; // ウィンドウサイズ変更を許可
+	SetWindowLong(hwnd, GWL_STYLE, style);
+}
+
 /* WinMain関数はもう編集する必要なし */
 int WINAPI WinMain(DX_MAIN_DEF) {
 	// update_all_save(); /* セーブデータ更新用 */
@@ -109,6 +117,7 @@ int WINAPI WinMain(DX_MAIN_DEF) {
 		return -1;
 	}
 	SetDrawScreen(DX_SCREEN_BACK); // 作画モード変更
+	FBDF_SetWindowMode();
 	
 	/* 3Dライト設定 */ {
 		/* (左/右 ,上/下 , 手前/奥) */
