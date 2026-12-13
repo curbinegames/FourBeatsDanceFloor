@@ -166,6 +166,51 @@ typedef struct FBDF_play_noteeff_data_s {
 
 #if 1 /* class */
 
+class FBDF_play_background_c {
+private:
+	dxcur_pic_c backPic{_T("pic/play/PlayBack.png")};
+	dxcur_pic_c flashPic[2]{
+		dxcur_pic_c(_T("pic/play/PlayBackFlash1.png")),
+		dxcur_pic_c(_T("pic/play/PlayBackFlash2.png"))
+	};
+
+	DxTime_t offset = 0;
+	double BPM = 120.0;
+
+public:
+	FBDF_play_background_c(void) = default;
+	~FBDF_play_background_c(void) = default;
+	FBDF_play_background_c(const FBDF_play_background_c &obj) = delete;
+	FBDF_play_background_c &operator=(const FBDF_play_background_c &obj) = delete;
+	FBDF_play_background_c(FBDF_play_background_c &&obj) noexcept = delete;
+	FBDF_play_background_c &operator=(FBDF_play_background_c &&obj) noexcept = delete;
+
+	int calFlashBlend(DxTime_t timer) const {
+		const double beat = 60000 / BPM;
+		DxTime_t elapsed = (timer - offset) % (int)beat;
+		if (elapsed < 0) { elapsed += (int)beat; }
+		return lins(0, 127, beat, 0, elapsed);
+	}
+
+	size_t calFlashIndex(DxTime_t timer) const {
+		const double beat = 60000 / BPM;
+		DxTime_t phase = (timer - offset) % (int)beat;
+		if (phase < 0) { phase += (int)beat; }
+		return ((timer - phase) % (int)(beat * 2) < (int)(beat)) ? 0 : 1;
+	}
+
+public:
+	void draw(DxTime_t timer) const {
+		DrawExtendGraph(0, 0, WINDOW_SIZE_X, WINDOW_SIZE_Y, this->backPic.handle(), TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_ADD, this->calFlashBlend(timer));
+		DrawExtendGraph(0, 0, WINDOW_SIZE_X, WINDOW_SIZE_Y, this->flashPic[this->calFlashIndex(timer)].handle(), TRUE);
+		SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
+	}
+
+	void setBPM(double bpm) { this->BPM = bpm; }
+	void setOffset(DxTime_t offset) { this->offset = offset; }
+};
+
 /* 背景用のビジュアライザー表示クラス */
 class FBDF_play_visualizer_c {
 private:
@@ -1831,6 +1876,7 @@ typedef struct FBDF_play_class_set_s {
 	FBDF_play_chain_draw_c chain_draw_class;
 	FBDF_play_noteeff_c noteeff_class;
 	FBDF_play_visualizer_c visualizer_class;
+	FBDF_play_background_c background_class;
 } FBDF_play_class_set_t;
 
 #if 1 /* ノーツ判定系 */
@@ -2348,10 +2394,10 @@ static void FBDF_Play_DrawJudgeArea(const FBDF_play_class_set_t &play_class) {
 static void FBDF_Play_AllDraw(
 	const FBDF_play_class_set_t &play_class, const FBDF_score_st &score,
 	const FBDF_map_t &map, const FBDF_push_key_c &pkey,
-	const dxcur_pic_c &backPic, const dxcur_pic_c &lanePic, const FBDF_cascadia_pic_c &numPic,
+	const dxcur_pic_c &lanePic, const FBDF_cascadia_pic_c &numPic,
 	const FBDF_Play_tutorial_c *tutorial)
 {
-	DrawExtendGraph(0, 0, WINDOW_SIZE_X, WINDOW_SIZE_Y, backPic.handle(), TRUE); /* 背景描画 */
+	play_class.background_class.draw(map.Ntime);
 
 	/* ダンサー周り描画 */
 	play_class.visualizer_class.draw();
@@ -2413,7 +2459,6 @@ view_num_t FBDF_PlayView(FBDF_result_data_t &result_data, const FBDF_play_choose
 	FBDF_cascadia_pic_c numPic;
 	FBDF_cutin_c cutin;
 
-	dxcur_pic_c backPic(_T("pic/play/PlayBack.png"));
 	dxcur_pic_c lanePic(_T("pic/play/PlayLane.png"));
 
 	dxcur_snd_c musicData;
@@ -2429,6 +2474,8 @@ view_num_t FBDF_PlayView(FBDF_result_data_t &result_data, const FBDF_play_choose
 	map.note.resetNo();
 	play_class.score_bar_class.set_time(map.offset, map.Etime);
 	play_class.dancer_class.SetBpm(map.bpm);
+	play_class.background_class.setBPM(map.bpm);
+	play_class.background_class.setOffset(map.offset);
 	
 	FBDF_Mapenc_LyricsEnc(map.lyrics, nex_music.folder_name.c_str());
 
@@ -2452,7 +2499,7 @@ view_num_t FBDF_PlayView(FBDF_result_data_t &result_data, const FBDF_play_choose
 	while (!cutin.IsEndAnim() && !GetWindowUserCloseFlag()) {
 		FBDF_Play_AllUpdate(play_class, score, map, pkey, FinishTime, cutin, musicData.handle(), se);
 		ClearDrawScreen(); /* 作画エリアここから */
-		FBDF_Play_AllDraw(play_class, score, map, pkey, backPic, lanePic, numPic, tutorial);
+		FBDF_Play_AllDraw(play_class, score, map, pkey, lanePic, numPic, tutorial);
 		cutin.DrawCut();
 		ScreenFlip(); /* 作画エリアここまで */
 		WaitTimer(10); // ループウェイト
